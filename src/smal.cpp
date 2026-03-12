@@ -110,7 +110,8 @@ int main(int argc, char* argv[]) {
                 last_time = current_time;
                 std::cout << "[UPDATE] Change detected: ";
                 const std::string new_content = processFile(input_path, output_path);
-                std::cout << (new_content.length() - last_content.length()) << std::endl;
+                std::cout << (static_cast<int64_t>(new_content.length()) - static_cast<int64_t>(last_content.length())) << std::endl;
+                last_content = new_content;
             }
         }
     } else {
