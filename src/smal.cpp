@@ -7,14 +7,15 @@
 #define EXIT_REDUNDANT_ARGUMENT 2
 #define EXIT_INPUT_ERROR 3
 
-void processFile(const fs::path& input_path, const fs::path& output_path) {
+std::string processFile(const fs::path& input_path, const fs::path& output_path) {
+    std::string content;
     try {
         std::ifstream input_file(input_path);
         if(!input_file.is_open()) {
             throw std::runtime_error("Could not open input file");
         }
 
-        std::string content = readFileContent(input_file);
+        content = readFileContent(input_file);
 
         Parser parser(content);
         Node tree;
@@ -22,28 +23,31 @@ void processFile(const fs::path& input_path, const fs::path& output_path) {
             tree = parser.hasNext() ? parser.Tag() : Node{};
         } catch(const std::runtime_error& e) {
             std::cerr << "[PARSING ERROR] " << e.what() << std::endl;
-            return;
+            return content;
         }
 
         std::string final_html = R"(<!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+    <title>2M4L Transpiled</title>
 </head>
-<body>
+
 )" + (tree.tag.empty() ? "" : transpileNode(tree)) + R"(
-</body>
+
 </html>)";
 
         std::ofstream out(output_path);
         out << final_html;
+        return content;
     } catch(const std::runtime_error& e) {
         std::cerr << "[PARSING ERROR] " << e.what() << std::endl;
     } catch(const std::exception& e) {
         std::cerr << "[SYSTEM ERROR] " << e.what() << std::endl;
     }
+    return content;
 }
 
 int main(int argc, char* argv[]) {
@@ -64,12 +68,14 @@ int main(int argc, char* argv[]) {
             .start("vers").abort().flag("v").flag("version", "--").action([](auto) { displayVersion(); }).end()
             .start("input").consume(1).action([&](const std::string& s) { input_path = s; }).end()
             .start("output").consume(1).action([&](const std::string& s) { output_path = s; }).end()
-            .start("watch").flag("w").flag("watch", "--").action([&](auto) { watch_flag = true; }).end()
+            .start("watch").flag("w").flag("watch", "--").end()
             .evaluate(argc, argv);
 
         if(eval.aborted()) {
             return EXIT_OK;
         }
+
+        watch_flag = eval.state("watch");
     } catch(const clab::UnexpectedArgument& e) {
         displayError(e, "Invalid Argument");
         return EXIT_INVALID_ARGUMENT;
@@ -90,19 +96,21 @@ int main(int argc, char* argv[]) {
         std::cout << "[WARNING] Output file was setted to " << output_path << std::endl;
     }
 
+
     if(watch_flag) {
         std::cout << "[WATCHING]\n    " << input_path << "\n>>>\n    " << output_path << std::endl;
         fs::file_time_type last_time = fs::last_write_time(input_path);
 
-        processFile(input_path, output_path);
+        std::string last_content = processFile(input_path, output_path);
 
         while(true) {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
             auto current_time = fs::last_write_time(input_path);
             if(current_time != last_time) {
                 last_time = current_time;
-                std::cout << "[UPDATE] Change detected, transpiling..." << std::endl;
-                processFile(input_path, output_path);
+                std::cout << "[UPDATE] Change detected: ";
+                const std::string new_content = processFile(input_path, output_path);
+                std::cout << (new_content.length() - last_content.length()) << std::endl;
             }
         }
     } else {

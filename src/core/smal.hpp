@@ -14,20 +14,24 @@ std::string transpileNode(const Node& node, size_t depth = 0) {
         result << " " << key << "=\"" << val << "\"";
     }
 
-    result << '>';
-
-    if(!node.text.empty()) {
-        result << node.text;
-    }
-
-    if(!node.childs.empty()) {
-        result << '\n';
-        for(const Node& child : node.childs) {
-            result << transpileNode(child, depth + 1) << '\n';
+    if(node.sterile) {
+        result << "/>";
+    } else {
+        result << '>';
+        if(!node.text.empty()) {
+            result << node.text;
         }
-        result << indent;
+
+        if(!node.childs.empty()) {
+            result << '\n';
+            for(const Node& child : node.childs) {
+                result << transpileNode(child, depth + 1) << '\n';
+            }
+            result << indent;
+        }
+
+        result << "</" << node.tag << ">";
     }
 
-    result << "</" << node.tag << ">";
     return result.str();
 }

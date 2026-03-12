@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 struct Node {
+    bool sterile{};
     std::string tag{};
     std::string text;
     std::unordered_map<std::string, std::string> properties{};
@@ -30,15 +31,24 @@ public:
         if(!hasNext()) return Node{};
         Node node;
         std::string classname;
-        consume(LEFT_BRACKET);
+        if(next.kind == LEFT_PAREN) {
+            consume(LEFT_PAREN);
+            node.sterile = true;
+        } else {
+            consume(LEFT_BRACKET);
+        }
         node.tag = consume(IDENTIFIER).value;
 
-        while(hasNext() && next.kind != RIGHT_BRACKET) {
+        while(hasNext() && next.kind != (node.sterile ? RIGHT_PAREN : RIGHT_BRACKET)) {
             switch(next.kind) {
                 case STRING: // Raw content
                     node.text += advance().value;
                     break;
-                case LEFT_BRACKET: // Tag
+                case LEFT_BRACKET:
+                case LEFT_PAREN: // Tag
+                    if(node.sterile) throw std::runtime_error(
+                        "Tag: " + node.tag + " is a sterile tag and cannot have children"
+                    );
                     node.childs.push_back(Tag());
                     break;
                 case IDENTIFIER: { // Property
@@ -79,7 +89,7 @@ public:
             }
         }
 
-        consume(RIGHT_BRACKET);
+        consume(node.sterile ? RIGHT_PAREN : RIGHT_BRACKET);
         if(!classname.empty())
             node.properties["class"] = classname;
         return node;

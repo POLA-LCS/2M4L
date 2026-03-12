@@ -1,4 +1,4 @@
 .vscode/
 build/*
 !build/BUILD.md
-smal_test
+test/
