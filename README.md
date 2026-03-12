@@ -23,7 +23,9 @@ There's nothing better than providing an example to see how this language actual
     [main
         /* Your main content here */
     ]
-    [footer [p "All rights reserved " [strong "2026"]]]
+    [footer [p "All rights reserved "
+        [strong "2026"] [span "to "] [a "myself" "https://github.com/POLA-LCS" "blank"]
+    ]]
 ]
 ```
 
