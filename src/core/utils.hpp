@@ -14,9 +14,11 @@ void displayVersion() {
 
 void displayHelp() {
     displayVersion();
-    std::cout << "  smal (--version | -v)   Displays the installed version" << '\n';
-    std::cout << "  smal (--help | -h)      Displays this message" << '\n';
-    std::cout << "  smal <input> <output>   Watchs for changes and transpiles the 2M4L to HTML" << '\n';
+    std::cout << "  smal (--version | -v)        Displays the installed version" << '\n';
+    std::cout << "  smal (--help | -h)           Displays this message" << '\n';
+    std::cout << "  smal <in> <out> [options]    Watchs for changes and transpiles the 2M4L to HTML\n\n";
+    std::cout << "[options]\n";
+    std::cout << "    (--watch | -w)    Keep track of any file update and updates the output" << '\n';
     std::cout << std::endl;
 }
 
@@ -25,15 +27,16 @@ void displayError(const clab::Exception& e, const std::string& message) {
     displayHelp();
 }
 
-std::string getFileContent(const fs::path& path) {
-    if (fs::is_directory(path)) {
+void fileChecking(const fs::path& path, bool need_exists) {
+    if(fs::is_directory(path)) {
         throw std::runtime_error("path is a directory");
     }
 
-    if (!fs::exists(path)) {
+    if(need_exists && !fs::exists(path)) {
         throw std::runtime_error("path doesn't exists");
     }
+}
 
-    std::ifstream file(path);
+std::string readFileContent(const std::ifstream& file) {
     return (std::stringstream() << file.rdbuf()).str();
 }

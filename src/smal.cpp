@@ -1,38 +1,49 @@
 #include "clab.hpp"
+#include "smal.hpp"
+#include <thread>
 
-void displayError(const clab::Exception&, const std::string&);
+#define EXIT_OK 0
+#define EXIT_INVALID_ARGUMENT 1
+#define EXIT_REDUNDANT_ARGUMENT 2
+#define EXIT_INPUT_ERROR 3
 
-#include "utils.hpp"
-#include "lexer.hpp"
-#include "parser.hpp"
-
-std::string transpileNode(const Node& node, size_t depth = 0) {
-    std::string indent(depth * 4, ' ');
-    std::stringstream result;
-
-    result << indent << '<' << node.tag;
-
-    // Properties
-    for(auto const& [key, val] : node.properties) {
-        result << " " << key << "=\"" << val << "\"";
-    }
-
-    result << '>';
-
-    if(!node.text.empty()) {
-        result << node.text;
-    }
-
-    if(!node.childs.empty()) {
-        result << '\n';
-        for(const Node& child : node.childs) {
-            result << transpileNode(child, depth + 1) << '\n';
+void processFile(const fs::path& input_path, const fs::path& output_path) {
+    try {
+        std::ifstream input_file(input_path);
+        if(!input_file.is_open()) {
+            throw std::runtime_error("Could not open input file");
         }
-        result << indent;
-    }
 
-    result << "</" << node.tag << ">";
-    return result.str();
+        std::string content = readFileContent(input_file);
+
+        Parser parser(content);
+        Node tree;
+        try {
+            tree = parser.hasNext() ? parser.Tag() : Node{};
+        } catch(const std::runtime_error& e) {
+            std::cerr << "[PARSING ERROR] " << e.what() << std::endl;
+            return;
+        }
+
+        std::string final_html = R"(<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+)" + (tree.tag.empty() ? "" : transpileNode(tree)) + R"(
+</body>
+</html>)";
+
+        std::ofstream out(output_path);
+        out << final_html;
+    } catch(const std::runtime_error& e) {
+        std::cerr << "[PARSING ERROR] " << e.what() << std::endl;
+    } catch(const std::exception& e) {
+        std::cerr << "[SYSTEM ERROR] " << e.what() << std::endl;
+    }
 }
 
 int main(int argc, char* argv[]) {
@@ -40,62 +51,63 @@ int main(int argc, char* argv[]) {
     if(argc < 2) {
         std::cout << "No input was provided\n\n";
         displayHelp();
-        return 0;
+        return EXIT_OK;
     }
 
-    std::string input;
-    std::string output;
+    fs::path input_path;
+    fs::path output_path;
+    bool watch_flag = false;
 
     try {
         clab::Evaluation eval = clab::CLAB("Path")
             .start("help").abort().flag("h").flag("help", "--").action([](auto) { displayHelp(); }).end()
             .start("vers").abort().flag("v").flag("version", "--").action([](auto) { displayVersion(); }).end()
-            .start("input").consume(1).action([&](const std::string& s) { input = s; }).end()
-            .start("output").consume(1).action([&](const std::string& s) { output = s; }).end()
+            .start("input").consume(1).action([&](const std::string& s) { input_path = s; }).end()
+            .start("output").consume(1).action([&](const std::string& s) { output_path = s; }).end()
+            .start("watch").flag("w").flag("watch", "--").action([&](auto) { watch_flag = true; }).end()
             .evaluate(argc, argv);
 
         if(eval.aborted()) {
-            return 0;
+            return EXIT_OK;
         }
     } catch(const clab::UnexpectedArgument& e) {
         displayError(e, "Invalid Argument");
-        return 1;
+        return EXIT_INVALID_ARGUMENT;
+    } catch(const clab::RedundantArgument& e) {
+        displayError(e, "Repeated Flag");
+        return EXIT_REDUNDANT_ARGUMENT;
     }
 
-    if(output.empty()) {
-        output = input + ".html";
-        std::cout << "[WARNING] Output file was setted to " << output << std::endl;
-    }
-
-    std::string content;
     try {
-        content = getFileContent(input);
+        fileChecking(input_path, true);
     } catch(const std::runtime_error& e) {
-        std::cout << "[ERROR] input " << e.what();
-        return 1;
+        std::cout << "[ERROR] input " << e.what() << std::endl;
+        return EXIT_INPUT_ERROR;
     }
 
-    std::cout << "Content of file " << input << ":\n" << content << std::endl;
-
-    Parser parser(content);
-    Node tree = parser.Tag();
-    std::string final_html = R"(<!DOCTYPE html>
-<html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
-</head>
-
-)";
-    if(!tree.tag.empty()) {
-        final_html += transpileNode(tree);
+    if(output_path.empty()) {
+        output_path = input_path.string() + ".html";
+        std::cout << "[WARNING] Output file was setted to " << output_path << std::endl;
     }
 
-    final_html += "\n\n</html>";
+    if(watch_flag) {
+        std::cout << "[WATCHING]\n    " << input_path << "\n>>>\n    " << output_path << std::endl;
+        fs::file_time_type last_time = fs::last_write_time(input_path);
 
-    std::cout << final_html;
+        processFile(input_path, output_path);
 
-    return 0;
+        while(true) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            auto current_time = fs::last_write_time(input_path);
+            if(current_time != last_time) {
+                last_time = current_time;
+                std::cout << "[UPDATE] Change detected, transpiling..." << std::endl;
+                processFile(input_path, output_path);
+            }
+        }
+    } else {
+        processFile(input_path, output_path);
+    }
+
+    return EXIT_OK;
 }
