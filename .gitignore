@@ -1,0 +1,4 @@
+.vscode/
+build/*
+!build/README.md
+smal_test

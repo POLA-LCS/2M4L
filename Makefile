@@ -1,8 +1,8 @@
+CXX := g++
 DIR_SRC := src
 DIR_BUILD := build
-DIR_CORE := $(DIR_SRC)/core
 
-CXX := g++
+DIR_CORE := $(DIR_SRC)/core
 CXXFLAGS := -Wall -Wextra -std=c++17 -Iinclude -I$(DIR_SRC)/CLAB -I$(DIR_CORE)
 TARGET := $(DIR_BUILD)/smal.exe
 
