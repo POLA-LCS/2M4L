@@ -128,8 +128,6 @@ Node Parser::Tag() {
             node.tag + " tag must be sterile"
         );
         sterile_it->second(this, node);
-        consume(RIGHT_PAREN);
-        return node;
     }
 
     while(hasNext() && next.kind != (node.sterile ? RIGHT_PAREN : RIGHT_BRACKET)) {
