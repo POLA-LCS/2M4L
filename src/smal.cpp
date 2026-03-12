@@ -1,4 +1,3 @@
-#include <iostream>
 #include "clab.hpp"
 
 void displayError(const clab::Exception&, const std::string&);
@@ -21,17 +20,28 @@ int main(int argc, char* argv[]) {
             .start("help").abort().flag("h").flag("help", "--").action([](auto) { displayHelp(); }).end()
             .start("vers").abort().flag("v").flag("version", "--").action([](auto) { displayVersion(); }).end()
             .start("input").consume(1).action([&](const std::string& s) { input = s; }).end()
-            .start("output").consume(1).end()
+            .start("output").consume(1).action([&](const std::string& s) { output = s; }).end()
             .evaluate(argc, argv);
 
         if (eval.aborted()) {
             return 0;
         }
-
-        auto output = eval.handle("output");
-        auto input = eval.handle("input");
     } catch (const clab::UnexpectedArgument& e) {
         displayError(e, "Invalid Argument");
+        return 1;
+    }
+
+    if (output.empty()) {
+        output = input + ".html";
+        std::cout << "[WARNING] Output file was setted to " << output << std::endl;
+    }
+
+    std::string content;
+    try {
+        content = getFileContent(input);
+    } catch (const std::runtime_error& e) {
+        std::cout << "[ERROR] input " << e.what();
+        return 1;
     }
 
     return 0;
