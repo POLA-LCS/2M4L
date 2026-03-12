@@ -17,7 +17,4 @@ $(TARGET): $(OBJECTS)
 $(DIR_BUILD)/%.o: $(DIR_SRC)/%.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-clean:
-	rm -rf $(DIR_BUILD)
-
-.PHONY: all clean
+.PHONY: all

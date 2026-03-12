@@ -1,0 +1,87 @@
+#pragma once
+
+#include <string>
+#include <vector>
+#include "token.hpp"
+
+class Lexer {
+    uint64_t pos{};
+    uint64_t col{};
+    std::string source;
+    uint64_t line_start{};
+    std::vector<std::string> lines;
+public:
+    Lexer() = default;
+
+    Lexer(const std::string& source) noexcept
+        : source(source) {
+    }
+
+    bool hasNext() const noexcept {
+        return pos < source.length();
+    }
+
+    const char& current() const noexcept {
+        return source[pos];
+    }
+
+    char advance() {
+        char c = source[pos++];
+        if (c == '\n') {
+            line_start = pos;
+            col = 0;
+        } else {
+            col++;
+        }
+        return c;
+    }
+
+    bool inValidIdentifier() {
+        return std::isalnum(current()) || current() == '_' || current() == '-';
+    }
+
+    Token getNext() {
+        while (hasNext() && std::isspace(current())) {
+            advance();
+        }
+
+        if (!hasNext()) return Token{ END_OF_FILE, "", col };
+
+        uint64_t start_col = col;
+        const char* start_ptr = &source[pos];
+
+        if (inValidIdentifier()) {
+            while (hasNext() && inValidIdentifier()) {
+                advance();
+            }
+            return Token{ IDENTIFIER, {start_ptr, static_cast<size_t>(&source[pos] - start_ptr)}, start_col };
+        }
+
+        if (current() == '"') {
+            advance();
+            const char* string_ptr = &source[pos];
+            while (hasNext() && current() != '"') {
+                advance();
+            }
+            if (!hasNext()) {
+                throw std::runtime_error("Unterminated string literal");
+            }
+            std::string_view val(string_ptr, &source[pos] - string_ptr);
+            advance();
+            return Token{ STRING, val, start_col };
+        }
+
+        char c = advance();
+        switch (c) {
+            case '.': return Token{ DOT, {start_ptr, 1}, start_col };
+            case '#': return Token{ HASH, {start_ptr, 1}, start_col };
+            case ':': return Token{ COLON, {start_ptr, 1}, start_col };
+            case '[': return Token{ LEFT_BRACKET, {start_ptr, 1}, start_col };
+            case ']': return Token{ RIGHT_BRACKET, {start_ptr, 1}, start_col };
+            case '(': return Token{ LEFT_PAREN, {start_ptr, 1}, start_col };
+            case ')': return Token{ RIGHT_PAREN, {start_ptr, 1}, start_col };
+        }
+
+        throw std::runtime_error("Unexpected character: " + std::string(1, c));
+    }
+};
