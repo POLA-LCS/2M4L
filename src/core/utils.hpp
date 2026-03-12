@@ -4,7 +4,7 @@
 #include <fstream>
 #include <filesystem>
 
-#define VERSION_STRING ("1.3.0 2026")
+#define VERSION_STRING ("1.5.0 2026")
 
 namespace fs = std::filesystem;
 
