@@ -44,6 +44,17 @@ struct Lexer {
             advance();
         }
 
+        if(hasNext() && current() == '/') {
+            if(pos + 1 < source.length() && source[pos + 1] == '*') {
+                advance(); advance();
+                while(hasNext() && !(current() == '*' && pos + 1 < source.length() && source[pos + 1] == '/')) {
+                    advance();
+                }
+                if(hasNext()) { advance(); advance(); }
+                return getNext();
+            }
+        }
+
         if(!hasNext()) return Token{ END_OF_FILE, "", col };
 
         uint64_t start_col = col;

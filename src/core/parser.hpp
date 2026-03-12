@@ -28,13 +28,16 @@ public:
         return next.kind != END_OF_FILE;
     }
 
-    void PropertyHandler(Node& node);
-    void CssTag(Node& node);
-    void IconTag(Node& node);
-    void ImgTag(Node& node);
+    void PropertyHandler(Node&);
+    void CssTag(Node&);
+    void IconTag(Node&);
+    void ImgTag(Node&);
+
+    void AnchorTag(Node&);
+
     Node Tag();
     std::string IdClassId();
-    Token consume(const TokenKind& kind);
+    Token consume(const TokenKind&);
 
     inline Token advance() {
         return consume(next.kind);
@@ -45,6 +48,11 @@ private:
         {"icon", &Parser::IconTag},
         {"img", &Parser::ImgTag},
         {"image", &Parser::ImgTag},
+    };
+
+    inline static const std::unordered_map<std::string, std::function<void(Parser*, Node&)>> parent_macs = {
+        {"a", &Parser::AnchorTag},
+        {"link", &Parser::AnchorTag}
     };
 };
 
@@ -68,28 +76,39 @@ void Parser::PropertyHandler(Node& node) {
 }
 
 void Parser::CssTag(Node& node) {
-    std::string href = std::string(consume(STRING).value);
     node.tag = "link";
-    node.str_props["href"] = href;
+    node.str_props["href"] = std::string(consume(STRING).value);
     node.str_props["rel"] = "stylesheet";
 }
 
 void Parser::IconTag(Node& node) {
-    std::string href = std::string(consume(STRING).value);
     node.tag = "link";
-    node.str_props["href"] = href;
+    node.str_props["href"] = std::string(consume(STRING).value);
     node.str_props["type"] = "image/x-icon";
     node.str_props["rel"] = "shortcut icon";
 }
 
 void Parser::ImgTag(Node& node) {
-    std::string src = std::string(consume(STRING).value);
     node.tag = "img";
-    node.str_props["src"] = src;
+    node.str_props["src"] = std::string(consume(STRING).value);
     if(next.kind == STRING) {
         node.str_props["alt"] = std::string(advance().value);
     }
     node.str_props["decoding"] = "async";
+}
+
+// Non-Sterile
+
+void Parser::AnchorTag(Node& node) {
+    node.tag = "a";
+    node.text = std::string(consume(STRING).value);
+    node.str_props["href"] = std::string(consume(STRING).value);
+    if(next.kind == STRING) {
+        const std::string target = std::string(consume(STRING).value);
+        node.str_props["target"] = (target[0] == '@')
+            ? target.substr(1)
+            : '_' + target;
+    }
 }
 
 std::string Parser::IdClassId() {
@@ -121,13 +140,22 @@ Node Parser::Tag() {
         consume(LEFT_BRACKET);
     }
     node.tag = consume(IDENTIFIER).value;
-
-    auto sterile_it = sterile_macs.find(node.tag);
-    if(sterile_it != sterile_macs.end()) {
-        if(!node.sterile) throw std::runtime_error(
-            node.tag + " tag must be sterile"
-        );
-        sterile_it->second(this, node);
+    {
+        auto sterile_it = sterile_macs.find(node.tag);
+        if(sterile_it != sterile_macs.end()) {
+            if(!node.sterile) throw std::runtime_error(
+                node.tag + " tag must be sterile"
+            );
+            sterile_it->second(this, node);
+        } else {
+            auto parent_it = parent_macs.find(node.tag);
+            if(parent_it != sterile_macs.end()) {
+                if(node.sterile) throw std::runtime_error(
+                    node.tag + " tag must be non-sterile"
+                );
+                parent_it->second(this, node);
+            }
+        }
     }
 
     while(hasNext() && next.kind != (node.sterile ? RIGHT_PAREN : RIGHT_BRACKET)) {
