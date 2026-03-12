@@ -1,4 +1,4 @@
 .vscode/
 build/*
-!build/README.md
+!build/BUILD.md
 smal_test
