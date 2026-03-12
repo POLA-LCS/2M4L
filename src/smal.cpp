@@ -6,6 +6,35 @@ void displayError(const clab::Exception&, const std::string&);
 #include "lexer.hpp"
 #include "parser.hpp"
 
+std::string transpileNode(const Node& node, size_t depth = 0) {
+    std::string indent(depth * 4, ' ');
+    std::stringstream result;
+
+    result << indent << '<' << node.tag;
+
+    // Properties
+    for(auto const& [key, val] : node.properties) {
+        result << " " << key << "=\"" << val << "\"";
+    }
+
+    result << '>';
+
+    if(!node.text.empty()) {
+        result << node.text;
+    }
+
+    if(!node.childs.empty()) {
+        result << '\n';
+        for(const Node& child : node.childs) {
+            result << transpileNode(child, depth + 1) << '\n';
+        }
+        result << indent;
+    }
+
+    result << "</" << node.tag << ">";
+    return result.str();
+}
+
 int main(int argc, char* argv[]) {
 
     if(argc < 2) {
@@ -49,7 +78,24 @@ int main(int argc, char* argv[]) {
     std::cout << "Content of file " << input << ":\n" << content << std::endl;
 
     Parser parser(content);
-    std::cout << "[FINISHED]" << std::endl;
+    Node tree = parser.Tag();
+    std::string final_html = R"(<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+
+)";
+    if(!tree.tag.empty()) {
+        final_html += transpileNode(tree);
+    }
+
+    final_html += "\n\n</html>";
+
+    std::cout << final_html;
 
     return 0;
 }

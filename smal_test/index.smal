@@ -1,9 +1,0 @@
-[body
-	[header
-        [h1 "A Title"] [nav [a "Home"] [a "About"] [a "Contact"] ] [button "Login"]
-    ]
-    [main
-        [h1 "This is the main content"]
-    ]
-    [footer [p "Copyright all rights reserved"] [a "Insta"] [a "LinkedId"] [a "Youtube"]]
-]
