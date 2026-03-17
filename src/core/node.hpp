@@ -76,6 +76,11 @@ struct NodeProperty : NodeBase {
     }
 };
 
+struct NodePlaceholder : NodeBase {
+    std::string name;
+    NodePlaceholder(const std::string& name) : name(name) {}
+};
+
 // struct ComponentArgument : NodeBase {
 //     std::string name;
 

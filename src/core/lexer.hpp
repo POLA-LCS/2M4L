@@ -105,6 +105,15 @@ struct Lexer {
             case ')': return Token{ RIGHT_PAREN, {start_ptr, 1}, start_col };
             case '{': return Token{ LEFT_CURLY, {start_ptr, 1}, start_col };
             case '}': return Token{ RIGHT_CURLY, {start_ptr, 1}, start_col };
+            case '|': return Token{ PIPE, {start_ptr, 1}, start_col };
+            case '$': return Token{ DOLLAR, {start_ptr, 1}, start_col };
+            case ',': return Token{ COMMA, {start_ptr, 1}, start_col };
+            case '=':
+                if(pos < source.length() && source[pos] == '>') {
+                    advance();
+                    return Token{ ARROW, {start_ptr, 2}, start_col };
+                }
+                return Token{ EQUALS, {start_ptr, 1}, start_col };
         }
 
         throw std::runtime_error("Unexpected character: " + std::string(1, c));

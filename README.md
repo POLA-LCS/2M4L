@@ -1,31 +1,53 @@
 # 2M4L | 2 Markup 4 a Language
 
-2M4L, or SMAL (for lazy people), is an HTML transpiler written in C++17.
+**2M4L**, or **SMAL** (for lazy people), is a powerful HTML transpiler written in C++17. It enhances HTML development by introducing a clean, concise syntax with support for reusable **components (macros)**, attribute shorthands, and an intelligent document structure.
 
-It provides macros and a new way to write the skeleton of your web pages.
+This is a for-fun project inspired by the question: "If HTML is THAT good, why isn't there an HTML 2?"
 
-2M4L is not a framework; it is just a transpiler, so do not expect it to make things easier for you away from HTML.
+## Features
 
-This is a for-fun project. The idea was inspired by the question: "If HTML is THAT good, why isn't there an HTML 2?"
+- **Component-Based Architecture**: Define reusable, parameterizable components for a DRY (Don't Repeat Yourself) workflow.
+- **Concise Syntax**: Use `[]` for standard tags and `()` for self-closing tags.
+- **Attribute Shorthands**: Quickly set IDs with `#` and classes with `.`.
+- **Intelligent Document Structure**: Tags like `<title>` or `<script>` are automatically placed in the `<head>` without needing an explicit `<head>` tag.
+- **Modern C++**: Built with C++17 for performance and reliability.
 
 ## Example
 
-There's nothing better than providing an example to see how this language actually looks
+Here's a quick look at what you can do with SMAL:
 
-```clojure
-[body
-    (css "./style.css")
-    [header
-        [h1 "This is a title"]
-        [nav [a "Home" "/"] [a "About" "/about"] [a "Contact" "/contact"] ]
-        [button "Click Me!" onclick:"alert('Hello')"]
+```smal
+def NavLink$(href) => [a href:{href} ."text-gray-300 hover:text-white px-3 py-2 rounded-md transition-colors"
+    {$}
+]
+
+def FooterText$() => [p ."w-full text-center text-gray-500" {$}]
+
+[title "SMAL Landing Page"]
+[script src:"https://cdn.tailwindcss.com"]
+
+[body ."bg-neutral-900 text-white h-screen font-sans grid grid-rows-[auto,1fr,auto]"
+
+    [header ."bg-neutral-800"
+        [nav ."mx-auto flex items-center justify-between p-4"
+            [h1 "SMAL" ."text-2xl font-bold"]
+            [div ."flex space-x-4"
+                [NavLink "#home" "Home"]
+                [NavLink "#about" "About"]
+                [NavLink "#contact" "Contact"]
+            ]
+        ]
     ]
-    [main
-        /* Your main content here */
+
+    [main ."flex flex-col p-4 text-center  justify-center items-center"
+        [h1 ."text-5xl font-bold mb-4" "Build Websites Faster"]
+        [p ."text-xl text-gray-400" "SMAL simplifies HTML with a clean, component-based syntax."]
     ]
-    [footer [p "All rights reserved "
-        [strong "2026"] [span "to "] [a "myself" "https://github.com/POLA-LCS" "blank"]
-    ]]
+
+    [footer ."bg-neutral-800 mt-12 py-6"
+        [FooterText "Copyright © 2026 SMAL. All Rights Reserved."]
+        [FooterText "THIS IS A " [strong ."text-gray-400" "FAKE"] " COPYRIGHT"]
+    ]
 ]
 ```
 

@@ -18,6 +18,11 @@ enum TokenKind {
     RIGHT_CURLY,
     IDENTIFIER,
     STRING,
+    PIPE,
+    DOLLAR,
+    EQUALS,
+    ARROW,
+    COMMA,
 };
 
 struct Token {
@@ -66,6 +71,11 @@ inline const char* TokenKindToString(const TokenKind& kind) {
         case RIGHT_CURLY: return "RIGHT_CURLY";
         case IDENTIFIER: return "IDENTIFIER";
         case STRING: return "STRING";
+        case PIPE: return "PIPE";
+        case DOLLAR: return "DOLLAR";
+        case EQUALS: return "EQUALS";
+        case ARROW: return "ARROW";
+        case COMMA: return "COMMA";
         default: break;
     }
     return "<UNREGISTERED KIND>";
