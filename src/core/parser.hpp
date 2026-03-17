@@ -305,38 +305,67 @@ public:
         std::unordered_map<std::string, Node> args;
         std::vector<Node> collected_children;
         size_t positional_index = 0;
+        std::string collected_classes;
 
         // Parse Arguments & Content from usage
         while(hasNext()) {
             if(sterileContext && next.kind == RIGHT_PAREN) break;
             if(!sterileContext && next.kind == RIGHT_BRACKET) break;
-            if(next.kind == STRING) {
-                if(positional_index < comp.args.size()) {
-                    args[comp.args[positional_index++].name] = std::make_shared<NodeTag>(consume(STRING).unescape());
-                } else if(!comp.isParent) throw std::runtime_error(
-                    "Too many arguments for component " + name
-                );
-                collected_children.push_back(std::make_shared<NodeTag>(consume(STRING).unescape()));
-            } else if(next.kind == INTEGER) {
-                if(positional_index >= comp.args.size()) throw std::runtime_error(
-                    "Unexpected integer argument (too many args): " + next.str()
-                );
-                args[comp.args[positional_index++].name] = std::make_shared<NodeTag>(consume(INTEGER).str());
-            } else if(next.kind == LEFT_BRACKET || next.kind == LEFT_PAREN) {
-                if(!comp.isParent) throw std::runtime_error(
-                    "Sterile component " + name + " cannot have children tags."
-                );
-                collected_children.push_back(Tag());
-            } else if(next.kind == IDENTIFIER) {
-                auto prop = Property()->as<NodeProperty>();
-                // If property has value, it's a named arg. If boolean, handle as true?
-                args[prop->name] = std::make_shared<NodeTag>(
-                    (!prop->isBool)
-                    ? prop->value
-                    : "true"
-                );
-            } else {
+
+            if(next.kind == DOT) {
                 advance();
+                auto classname = consume(STRING).unescape();
+                collected_classes += classname + " ";
+                continue;
+            }
+
+            // 1. Named Arguments
+            if(next.kind == IDENTIFIER) {
+                std::string arg_name = consume(IDENTIFIER).str();
+                if(next.kind == COLON) {
+                    consume(COLON);
+                    Node val;
+                    // Allow dynamic values: String, Integer, Tag, or Interpolation
+                    if(next.kind == STRING) val = std::make_shared<NodeTag>(consume(STRING).unescape());
+                    else if(next.kind == INTEGER) val = std::make_shared<NodeTag>(consume(INTEGER).str());
+                    else if(next.kind == LEFT_BRACKET || next.kind == LEFT_PAREN) val = Tag();
+                    else if(next.kind == LEFT_CURLY) {
+                        consume(LEFT_CURLY);
+                        std::string key;
+                        if(next.kind == INTEGER) key = consume(INTEGER).str();
+                        else if(next.kind == DOLLAR) key = consume(DOLLAR).str();
+                        else key = consume(IDENTIFIER).str();
+                        consume(RIGHT_CURLY);
+                        val = std::make_shared<NodeTag>("{" + key + "}");
+                    } else {
+                        throw std::runtime_error("Expected value (String, Integer, or Tag) for argument '" + arg_name + "'");
+                    }
+                    args[arg_name] = val;
+                } else {
+                    // Boolean argument/property
+                    args[arg_name] = std::make_shared<NodeTag>("true");
+                }
+                continue;
+            }
+
+            // 2. Positional Arguments & Children
+            Node val;
+            if(next.kind == STRING) val = std::make_shared<NodeTag>(consume(STRING).unescape());
+            else if(next.kind == INTEGER) val = std::make_shared<NodeTag>(consume(INTEGER).str());
+            else if(next.kind == LEFT_BRACKET || next.kind == LEFT_PAREN) val = Tag();
+            else {
+                advance();
+                continue;
+            }
+
+            // Assign to next positional arg slot OR add to children
+            if(positional_index < comp.args.size()) {
+                args[comp.args[positional_index++].name] = val;
+            } else {
+                if(!comp.isParent) {
+                    throw std::runtime_error("Sterile component " + name + " cannot have children/content.");
+                }
+                collected_children.push_back(val);
             }
         }
 
@@ -361,7 +390,19 @@ public:
         if(result_nodes.size() > 1) {
             throw std::runtime_error("Component '" + name + "' expanded to multiple root elements, which is not supported.");
         }
-        return result_nodes[0];
+
+        Node root_node = result_nodes[0];
+        if(auto tag_node = root_node->as<NodeTag>()) {
+            if(!collected_classes.empty()) {
+                if(tag_node->str_props.find("class") == tag_node->str_props.end()) {
+                    tag_node->str_props["class"] = collected_classes;
+                } else {
+                    tag_node->str_props["class"].append(collected_classes);
+                }
+            }
+        }
+
+        return root_node;
     }
 
     // ====== Tag =========
