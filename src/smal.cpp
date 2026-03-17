@@ -18,26 +18,15 @@ std::string processFile(const fs::path& input_path, const fs::path& output_path)
         content = readFileContent(input_file);
 
         Parser parser(content);
-        Node tree;
-        try {
-            tree = parser.hasNext() ? parser.Tag() : Node{};
+        Ptr<NodeTag> tree = nullptr;
+        if(parser.hasNext()) try {
+            tree = std::make_shared<NodeTag>(parser.Program());
         } catch(const std::runtime_error& e) {
             std::cerr << "[PARSING ERROR] " << e.what() << std::endl;
             return content;
         }
 
-        std::string final_html = R"(<!DOCTYPE html>
-<html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>2M4L Transpiled</title>
-</head>
-
-)" + (tree.tag.empty() ? "" : transpileNode(tree)) + R"(
-
-</html>)";
+        std::string final_html = (tree && !tree->name.empty()) ? "<!DOCTYPE html>\n" + transpileNode(*tree) : "";
 
         std::ofstream out(output_path);
         out << final_html;

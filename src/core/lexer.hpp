@@ -35,8 +35,8 @@ struct Lexer {
         return c;
     }
 
-    bool inValidIdentifier() {
-        return std::isalnum(current()) || current() == '_' || current() == '-';
+    bool isAlpha() {
+        return std::isalpha(current()) || current() == '_' || current() == '-';
     }
 
     Token getNext() {
@@ -50,7 +50,7 @@ struct Lexer {
                 while(hasNext() && !(current() == '*' && pos + 1 < source.length() && source[pos + 1] == '/')) {
                     advance();
                 }
-                if(hasNext()) { advance(); advance(); }
+                if(hasNext()) { advance(); advance(); } // consume */
                 return getNext();
             }
         }
@@ -58,10 +58,18 @@ struct Lexer {
         if(!hasNext()) return Token{ END_OF_FILE, "", col };
 
         uint64_t start_col = col;
-        const char* start_ptr = &source[pos];
 
-        if(inValidIdentifier()) {
-            while(hasNext() && inValidIdentifier()) {
+        if(std::isdigit(current())) {
+            const char* start_ptr = &source[pos];
+            while(hasNext() && std::isdigit(current())) {
+                advance();
+            }
+            return Token{ INTEGER, {start_ptr, static_cast<size_t>(&source[pos] - start_ptr)}, start_col };
+        }
+
+        if(isAlpha()) {
+            const char* start_ptr = &source[pos];
+            while(hasNext() && (std::isalnum(current()) || current() == '_' || current() == '-')) {
                 advance();
             }
             return Token{ IDENTIFIER, {start_ptr, static_cast<size_t>(&source[pos] - start_ptr)}, start_col };
@@ -71,6 +79,9 @@ struct Lexer {
             advance(); // consume opening quote
             const char* string_ptr = &source[pos];
             while(hasNext() && current() != '"') {
+                if(current() == '\\' && pos + 1 < source.length()) {
+                    advance();
+                }
                 advance();
             }
             if(!hasNext()) {
@@ -81,15 +92,19 @@ struct Lexer {
             return Token{ STRING, val, start_col };
         }
 
+        const char* start_ptr = &source[pos];
         char c = advance();
         switch(c) {
             case '.': return Token{ DOT, {start_ptr, 1}, start_col };
             case '#': return Token{ HASH, {start_ptr, 1}, start_col };
             case ':': return Token{ COLON, {start_ptr, 1}, start_col };
+            case '@': return Token{ AT, {start_ptr, 1}, start_col };
             case '[': return Token{ LEFT_BRACKET, {start_ptr, 1}, start_col };
             case ']': return Token{ RIGHT_BRACKET, {start_ptr, 1}, start_col };
             case '(': return Token{ LEFT_PAREN, {start_ptr, 1}, start_col };
             case ')': return Token{ RIGHT_PAREN, {start_ptr, 1}, start_col };
+            case '{': return Token{ LEFT_CURLY, {start_ptr, 1}, start_col };
+            case '}': return Token{ RIGHT_CURLY, {start_ptr, 1}, start_col };
         }
 
         throw std::runtime_error("Unexpected character: " + std::string(1, c));

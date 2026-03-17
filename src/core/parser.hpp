@@ -1,206 +1,195 @@
 #pragma once
 
 #include "lexer.hpp"
-#include <vector>
-#include <unordered_map>
-#include <stdexcept>
-#include <functional>
-
-struct Node {
-    bool sterile{};
-    std::string tag{};
-    std::string text;
-    std::unordered_map<std::string, std::string> str_props{};
-    std::unordered_set<std::string> bool_props{};
-    std::vector<Node> childs{};
-};
+#include "node.hpp"
 
 class Parser {
     Lexer lexer;
     Token next;
 public:
-    inline Parser(const std::string& source) noexcept {
-        lexer = Lexer(source);
+    Parser(const std::string& source) noexcept
+        : lexer(source) {
         next = lexer.getNext();
     }
 
-    inline bool hasNext() const noexcept {
+    bool hasNext() const noexcept {
         return next.kind != END_OF_FILE;
     }
 
-    void PropertyHandler(Node&);
-    void CssTag(Node&);
-    void IconTag(Node&);
-    void ImgTag(Node&);
+    void assertPropertyOverride(Ptr<NodeTag> tag, const std::string& prop) {
+        if(tag->props.find(prop) != tag->props.end()) throw std::runtime_error(
+            std::string("in tag ") + tag->name + ": '" + prop + "' property is being overriden"
+        );
+    }
 
-    void AnchorTag(Node&);
+    // ====== PROGRAM =========
 
-    Node Tag();
-    std::string IdClassId();
-    Token consume(const TokenKind&);
+    NodeTag Program() {
+        auto head = std::make_shared<NodeTag>(false, "head");
+        head->children.push_back(std::make_shared<NodeTag>(tag("meta").prop("charset", "UTF-8")));
+        head->children.push_back(std::make_shared<NodeTag>(
+            tag("meta")
+            .prop("name", "viewport")
+            .prop("content", "width=device-width, initial-scale=1.0")
+        ));
 
-    inline Token advance() {
+        auto html = NodeTag(false, "html");
+        html.prop("lang", "en");
+        html.children.push_back(head);
+
+        while(hasNext()) {
+            auto node = Tag();
+            if(auto tag_node = node->as<NodeTag>(); tag_node && tag_node->name == "body") {
+                html.children.push_back(node);
+            } else {
+                head->children.push_back(node);
+            }
+        }
+        return html;
+    }
+
+    // ====== Property =========
+
+    Node Property() {
+        auto name = consume(IDENTIFIER).str();
+        if(next.kind == COLON) {
+            consume(COLON);
+            return std::make_shared<NodeProperty>(name, consume(STRING).unescape());
+        }
+        return std::make_shared<NodeProperty>(name);
+    }
+
+    void AddProperty(Ptr<NodeTag> tag, Ptr<NodeProperty> prop) {
+        tag->props.insert(prop->name);
+        if(prop->isBool) {
+            tag->bool_props.insert(prop->name);
+        } else {
+            tag->str_props.insert({ prop->name, prop->value });
+        }
+    }
+
+    bool CheckAddProperty(Ptr<NodeTag> tag) {
+        if(next.kind == IDENTIFIER) {
+            AddProperty(tag, Property()->as<NodeProperty>());
+            return true;
+        }
+        return false;
+    }
+
+    // ====== ID =========
+
+    void AddId(Ptr<NodeTag> tag) {
+        assertPropertyOverride(tag, "id");
+        tag->props.insert("id");
+        tag->str_props.insert({ "id", consume(IDENTIFIER).str() });
+    }
+
+    bool CheckAddID(Ptr<NodeTag> tag) {
+        if(next.kind == HASH) {
+            advance();
+            AddId(tag);
+            return true;
+        }
+        return false;
+    }
+
+    // ====== ClassName =========
+
+    void AddClass(Ptr<NodeTag> tag) {
+        auto classname = consume(STRING).unescape();
+        if(tag->str_props.find("class") == tag->str_props.end()) {
+            tag->str_props["class"] = classname + ' ';
+        } else {
+            tag->str_props["class"].append(classname + ' ');
+        }
+    }
+
+    bool CheckAddClass(Ptr<NodeTag> tag) {
+        if(next.kind == DOT) {
+            advance();
+            AddClass(tag);
+            return true;
+        }
+        return false;
+    }
+
+    // ====== Child Tag =========
+
+    void AddChild(Ptr<NodeTag> tag) {
+        tag->children.push_back(Tag());
+    }
+
+    bool CheckAddChild(Ptr<NodeTag> tag) {
+        if(next.kind == LEFT_BRACKET || next.kind == LEFT_PAREN) {
+            AddChild(tag);
+            return true;
+        }
+        return false;
+    }
+
+    // ====== FormatContent =========
+
+    void AddTextContent(Ptr<NodeTag> tag) {
+        tag->children.push_back(std::make_shared<NodeTag>(consume(STRING).unescape()));
+    }
+
+    bool CheckAddTextContent(Ptr<NodeTag> tag) {
+        if(next.kind == STRING) {
+            AddTextContent(tag);
+            return true;
+        }
+        return false;
+    }
+
+    // ====== Tag =========
+
+    Node Tag() {
+        if(next.kind == LEFT_PAREN) {
+            return SterileTag();
+        }
+        return ParentTag();
+    }
+
+    Node SterileTag() {
+        consume(LEFT_PAREN);
+        Ptr<NodeTag> sterile_tag = std::make_shared<NodeTag>(true, consume(IDENTIFIER).str());
+        while(hasNext() && next.kind != RIGHT_PAREN) {
+            if(CheckAddID(sterile_tag)) continue;
+            if(CheckAddProperty(sterile_tag)) continue;
+            if(CheckAddClass(sterile_tag)) continue;
+            throw std::runtime_error("Unexpected token in sterile tag: " + next.str());
+        }
+        consume(RIGHT_PAREN);
+        return sterile_tag;
+    }
+
+    Node ParentTag() {
+        consume(LEFT_BRACKET);
+        Ptr<NodeTag> parent_tag = std::make_shared<NodeTag>(false, consume(IDENTIFIER).str());
+        while(hasNext() && next.kind != RIGHT_BRACKET) {
+            if(CheckAddID(parent_tag)) continue;
+            if(CheckAddTextContent(parent_tag)) continue;
+            if(CheckAddProperty(parent_tag)) continue;
+            if(CheckAddClass(parent_tag)) continue;
+            if(CheckAddChild(parent_tag)) continue;
+            throw std::runtime_error("Unexpected token in parent tag: " + next.str());
+        }
+        consume(RIGHT_BRACKET);
+        return parent_tag;
+    }
+
+    // ====== Consume =========
+
+    Token advance() {
         return consume(next.kind);
     }
-private:
-    inline static const std::unordered_map<std::string, std::function<void(Parser*, Node&)>> sterile_macs = {
-        {"css", &Parser::CssTag},
-        {"icon", &Parser::IconTag},
-        {"img", &Parser::ImgTag},
-        {"image", &Parser::ImgTag},
-    };
 
-    inline static const std::unordered_map<std::string, std::function<void(Parser*, Node&)>> parent_macs = {
-        {"a", &Parser::AnchorTag},
-        {"link", &Parser::AnchorTag}
-    };
+    Token consume(TokenKind kind) {
+        if(next.kind != kind) throw std::runtime_error(
+            std::string("Expected ") + TokenKindToString(kind) +
+            " but got " + TokenKindToString(next.kind));
+        Token current = next;
+        next = lexer.getNext();
+        return current;
+    }
 };
-
-void Parser::PropertyHandler(Node& node) {
-    const std::string prop_id = std::string(advance().value);
-    if(prop_id == "class") throw std::runtime_error(
-        "class is a reserved property (use \".classname\" instead)"
-    );
-    if(
-        (next.kind != COLON && node.bool_props.find(prop_id) != node.bool_props.end()) ||
-        (next.kind == COLON && node.str_props.find(prop_id) != node.str_props.end())) {
-        std::cout << "[WARNING] Property " + prop_id + " of " + node.tag + " is being repeated" << std::endl;
-    }
-    if(next.kind != COLON) {
-        node.bool_props.insert(prop_id);
-    } else {
-        advance();
-        const std::string prop_value = std::string(consume(STRING).value);
-        node.str_props[prop_id] = prop_value;
-    }
-}
-
-void Parser::CssTag(Node& node) {
-    node.tag = "link";
-    node.str_props["href"] = std::string(consume(STRING).value);
-    node.str_props["rel"] = "stylesheet";
-}
-
-void Parser::IconTag(Node& node) {
-    node.tag = "link";
-    node.str_props["href"] = std::string(consume(STRING).value);
-    node.str_props["type"] = "image/x-icon";
-    node.str_props["rel"] = "shortcut icon";
-}
-
-void Parser::ImgTag(Node& node) {
-    node.tag = "img";
-    node.str_props["src"] = std::string(consume(STRING).value);
-    if(next.kind == STRING) {
-        node.str_props["alt"] = std::string(advance().value);
-    }
-    node.str_props["decoding"] = "async";
-}
-
-// Non-Sterile
-
-void Parser::AnchorTag(Node& node) {
-    node.tag = "a";
-    node.text = std::string(consume(STRING).value);
-    node.str_props["href"] = std::string(consume(STRING).value);
-    if(next.kind == STRING) {
-        const std::string target = std::string(consume(STRING).value);
-        node.str_props["target"] = (target[0] == '@')
-            ? target.substr(1)
-            : '_' + target;
-    }
-}
-
-std::string Parser::IdClassId() {
-    if(next.kind == STRING)
-        return std::string(advance().value);
-    return std::string(consume(IDENTIFIER).value);
-}
-
-Token Parser::consume(const TokenKind& kind) {
-    Token actual = next;
-    if(actual.kind != kind) throw std::runtime_error(
-        std::string("Expected ") + TokenKindToString(kind) + " but " + TokenKindToString(actual.kind) + " was encountered\n" +
-        "pos: " + std::to_string(lexer.pos) + " line: " + (
-            lexer.lines.empty() ? lexer.source.substr(0, lexer.pos) : lexer.lines.back()
-            )
-    );
-    next = lexer.getNext();
-    return actual;
-}
-
-Node Parser::Tag() {
-    if(!hasNext()) return Node{};
-    Node node;
-    std::string classname;
-    if(next.kind == LEFT_PAREN) {
-        consume(LEFT_PAREN);
-        node.sterile = true;
-    } else {
-        consume(LEFT_BRACKET);
-    }
-    node.tag = consume(IDENTIFIER).value;
-    {
-        auto sterile_it = sterile_macs.find(node.tag);
-        if(sterile_it != sterile_macs.end()) {
-            if(!node.sterile) throw std::runtime_error(
-                node.tag + " tag must be sterile"
-            );
-            sterile_it->second(this, node);
-        } else {
-            auto parent_it = parent_macs.find(node.tag);
-            if(parent_it != sterile_macs.end()) {
-                if(node.sterile) throw std::runtime_error(
-                    node.tag + " tag must be non-sterile"
-                );
-                parent_it->second(this, node);
-            }
-        }
-    }
-
-    while(hasNext() && next.kind != (node.sterile ? RIGHT_PAREN : RIGHT_BRACKET)) {
-        switch(next.kind) {
-            case STRING: // Raw content
-                node.text += advance().value;
-                break;
-            case LEFT_BRACKET:
-            case LEFT_PAREN: // Tag
-                if(node.sterile) throw std::runtime_error(
-                    "Tag: " + node.tag + " is a sterile tag and cannot have children"
-                );
-                node.childs.push_back(Tag());
-                break;
-            case IDENTIFIER: { // Property
-                PropertyHandler(node);
-                break;
-            }
-            case DOT: { // Class
-                advance();
-                if(next.kind == LEFT_PAREN) {
-                    advance();
-                    while(hasNext() && next.kind != RIGHT_PAREN) {
-                        classname += IdClassId() + ' ';
-                    }
-                    consume(RIGHT_PAREN);
-                } else {
-                    classname += IdClassId() + ' ';
-                }
-                break;
-            }
-            case HASH: // Id
-                advance();
-                if(node.str_props.find("id") != node.str_props.end()) throw std::runtime_error(
-                    "Only one ID is allowed in each tag"
-                );
-                node.str_props["id"] = IdClassId();
-                break;
-            default:
-                throw std::runtime_error("Unexpected token in tag: " + std::string(next.value));
-        }
-    }
-
-    consume(node.sterile ? RIGHT_PAREN : RIGHT_BRACKET);
-    if(!classname.empty())
-        node.str_props["class"] = classname;
-    return node;
-}

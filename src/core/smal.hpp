@@ -3,35 +3,42 @@
 #include "utils.hpp"
 #include "parser.hpp"
 
-std::string transpileNode(Node& node, size_t depth = 0) {
+inline std::string transpileNode(NodeTag& node, size_t depth = 0) {
+    if(depth > 1000) {
+        throw std::runtime_error("Maximum recursion depth exceeded (HTML too nested)");
+    }
+
     std::string indent(depth * 4, ' ');
     std::stringstream result;
 
-    result << indent << '<' << node.tag;
+    if(node.isContent) {
+        return indent + node.name;
+    }
+
+    result << indent << '<' << node.name;
 
     // Properties
-    for(auto const& [key, val] : node.str_props) {
+    for(const auto& [key, val] : node.str_props) {
         result << " " << key << "=\"" << val << "\"";
     }
 
-    if(node.sterile) {
-        result << " />";
-    } else {
-        result << '>';
-        if(!node.text.empty()) {
-            result << node.text;
-        }
-
-        if(!node.childs.empty()) {
-            result << '\n';
-            for(Node& child : node.childs) {
-                result << transpileNode(child, depth + 1) << '\n';
-            }
-            result << indent;
-        }
-
-        result << "</" << node.tag << ">";
+    for(const auto& value : node.bool_props) {
+        result << " " << value;
     }
 
+    if(node.isSterile) {
+        return result.str() + " />";
+    }
+
+    result << '>';
+    if(!node.children.empty()) {
+        result << '\n';
+        for(Node& child : node.children) {
+            result << transpileNode(*child->as<NodeTag>(), depth + 1) << '\n';
+        }
+        result << indent;
+    }
+
+    result << "</" << node.name << ">";
     return result.str();
 }
