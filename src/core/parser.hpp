@@ -9,7 +9,7 @@ class Parser {
 
     struct Component {
         std::string name;
-        bool isParent; // Defined by the presence of $
+        bool isParent;
         Node template_node;
 
         struct Arg {
@@ -36,8 +36,6 @@ public:
         );
     }
 
-    // ====== PROGRAM =========
-
     NodeTag Program() {
         auto head = std::make_shared<NodeTag>(false, "head");
         head->children.push_back(std::make_shared<NodeTag>(tag("meta").prop("charset", "UTF-8")));
@@ -51,22 +49,24 @@ public:
         html.prop("lang", "en");
         html.children.push_back(head);
 
+
         while(hasNext()) {
-            if(next.kind == IDENTIFIER && next.str() == "def") {
-                DefineComponent();
+            if(next.kind == KEYWORD) {
+                if(next.str() == "def") DefineComponent();
+                else if(next.str() == "use") ParseImport();
                 continue;
             }
-            auto node = Tag();
-            if(auto tag_node = node->as<NodeTag>(); tag_node && tag_node->name == "body") {
-                html.children.push_back(node);
-            } else {
-                head->children.push_back(node);
+            auto nodes = Tag();
+            for(auto& node : nodes) {
+                if(auto tag_node = node->as<NodeTag>(); tag_node && tag_node->name == "body") {
+                    html.children.push_back(node);
+                } else {
+                    head->children.push_back(node);
+                }
             }
         }
         return html;
     }
-
-    // ====== Property =========
 
     Node Property() {
         auto name = consume(IDENTIFIER).str();
@@ -104,7 +104,7 @@ public:
         return false;
     }
 
-    // ====== ID =========
+
 
     void AddId(Ptr<NodeTag> tag) {
         assertPropertyOverride(tag, "id");
@@ -121,7 +121,7 @@ public:
         return false;
     }
 
-    // ====== ClassName =========
+
 
     void AddClass(Ptr<NodeTag> tag) {
         auto classname = consume(STRING).unescape();
@@ -141,10 +141,11 @@ public:
         return false;
     }
 
-    // ====== Child Tag =========
+
 
     void AddChild(Ptr<NodeTag> tag) {
-        tag->children.push_back(Tag());
+        auto nodes = Tag();
+        for(auto& n : nodes) tag->children.push_back(n);
     }
 
     bool CheckAddChild(Ptr<NodeTag> tag) {
@@ -154,8 +155,6 @@ public:
         }
         return false;
     }
-
-    // ====== FormatContent =========
 
     void AddTextContent(Ptr<NodeTag> tag) {
         tag->children.push_back(std::make_shared<NodeTag>(consume(STRING).unescape()));
@@ -169,7 +168,39 @@ public:
         return false;
     }
 
-    // ====== Components =========
+    void ParseImport() {
+        consume(KEYWORD); // use
+        std::string path = consume(STRING).unescape();
+        consume(ARROW);
+        consume(LEFT_BRACKET);
+        std::vector<std::string> to_import;
+        while(hasNext() && next.kind != RIGHT_BRACKET) {
+            to_import.push_back(consume(IDENTIFIER).str());
+            if(next.kind == COMMA) consume(COMMA);
+        }
+        consume(RIGHT_BRACKET);
+
+        // Leer y parsear el archivo externo
+        std::ifstream file(path);
+        if(!file.is_open()) throw std::runtime_error("Could not import file: " + path);
+        std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+
+        Parser externalParser(content);
+        // Ejecutar un ciclo limitado para recoger definiciones
+        while(externalParser.hasNext()) {
+            if(externalParser.next.kind == KEYWORD && externalParser.next.str() == "def") {
+                externalParser.DefineComponent();
+            } else {
+                externalParser.advance();
+            }
+        }
+
+        for(const auto& name : to_import) {
+            if(externalParser.components.count(name)) {
+                this->components[name] = externalParser.components[name];
+            } else throw std::runtime_error("Component '" + name + "' not found in " + path);
+        }
+    }
 
     bool findChildrenPlaceholder(Node node) {
         if(!node) return false;
@@ -190,7 +221,7 @@ public:
     }
 
     void DefineComponent() {
-        consume(IDENTIFIER); // consume 'def'
+        consume(KEYWORD);
 
         Component comp;
         comp.name = consume(IDENTIFIER).str();
@@ -198,10 +229,9 @@ public:
         comp.isParent = (next.kind == DOLLAR);
         if(comp.isParent) consume(DOLLAR);
 
-        // Parse optional arguments: `([args])`
         if(next.kind == LEFT_PAREN) {
             consume(LEFT_PAREN);
-            while(hasNext() && next.kind != RIGHT_PAREN) { // Loop as long as we are not at the end of the arg list
+            while(hasNext() && next.kind != RIGHT_PAREN) {
                 Component::Arg arg;
                 arg.name = consume(IDENTIFIER).str();
 
@@ -213,7 +243,6 @@ public:
                 }
                 comp.args.push_back(arg);
 
-                // After an argument, we expect either a comma or the closing parenthesis
                 if(next.kind == COMMA) {
                     consume(COMMA);
                     if(next.kind == RIGHT_PAREN) throw std::runtime_error("Trailing comma in component argument list for '" + comp.name + "'");
@@ -225,12 +254,16 @@ public:
         }
 
         consume(ARROW);
-        comp.template_node = Tag();
+        auto nodes = Tag();
+        if(nodes.empty()) throw std::runtime_error("Component definition cannot be empty");
+        comp.template_node = nodes[0]; // Simplificación: el primer nodo manda para el placeholder de hijos
 
         if(comp.isParent && !findChildrenPlaceholder(comp.template_node)) {
             throw std::runtime_error("Parent component '" + comp.name + "' (defined with $) must include a children placeholder '{$}' in its body.");
         }
 
+        // Soporte para múltiples raíces en macros guardando el vector de la expansión original si fuera necesario
+        // Para simplificar esta arquitectura, permitimos que template_node sea la raíz y CopyAndSubstitute maneje el resto
         components[comp.name] = comp;
     }
 
@@ -249,23 +282,15 @@ public:
                     if(auto txt = valNode->as<NodeTag>(); txt && txt->isContent) {
                         return { std::make_shared<NodeProperty>(prop->name, txt->name) };
                     }
-                    // Fallback or error if passed a full tag to a property
+
                 }
             }
             return { std::make_shared<NodeProperty>(prop->name, prop->value) };
         }
 
         if(auto tag = node->as<NodeTag>()) {
-            auto new_tag = std::make_shared<NodeTag>(*tag); // Shallow copy
+            auto new_tag = std::make_shared<NodeTag>(*tag);
             new_tag->children.clear();
-
-            // Re-copy properties manually to trigger substitution if needed (complex logic omitted for brevity, assuming properties as Nodes in future)
-            // For now, NodeTag stores str_props directly. Let's assume we substituted NodeProperties earlier if they were nodes.
-            // Limitation: Current NodeTag uses map<string, string> for props. 
-            // The CopyAndSubstitute logic for props works if we had NodeProperties in the tree. 
-            // Since Parse stores them in `str_props`, we need to iterate `tag->str_props`?
-            // No, the template node parsed by Tag() puts them in str_props. 
-            // We need to parse property values for `{}` here.
 
             for(auto& [k, v] : new_tag->str_props) {
                 if(v.size() > 2 && v.front() == '{' && v.back() == '}') {
@@ -286,15 +311,13 @@ public:
         return { node };
     }
 
-    Node InstantiateComponent(const std::string& name, bool sterileContext) {
+    std::vector<Node> InstantiateComponent(const std::string& name, bool sterileContext) {
         if(components.find(name) == components.end()) {
-            // Should not happen if called correctly
             throw std::runtime_error("Component '" + name + "' not found");
         }
 
         Component& comp = components[name];
 
-        // Validate Context (Parent vs Sterile)
         if(comp.isParent && sterileContext) {
             throw std::runtime_error("Component '" + name + "' is a Parent component (defined with $), but was called as a sterile tag (). Use [] instead.");
         }
@@ -307,7 +330,6 @@ public:
         size_t positional_index = 0;
         std::string collected_classes;
 
-        // Parse Arguments & Content from usage
         while(hasNext()) {
             if(sterileContext && next.kind == RIGHT_PAREN) break;
             if(!sterileContext && next.kind == RIGHT_BRACKET) break;
@@ -319,17 +341,18 @@ public:
                 continue;
             }
 
-            // 1. Named Arguments
             if(next.kind == IDENTIFIER) {
                 std::string arg_name = consume(IDENTIFIER).str();
                 if(next.kind == COLON) {
                     consume(COLON);
                     Node val;
-                    // Allow dynamic values: String, Integer, Tag, or Interpolation
+
                     if(next.kind == STRING) val = std::make_shared<NodeTag>(consume(STRING).unescape());
                     else if(next.kind == INTEGER) val = std::make_shared<NodeTag>(consume(INTEGER).str());
-                    else if(next.kind == LEFT_BRACKET || next.kind == LEFT_PAREN) val = Tag();
-                    else if(next.kind == LEFT_CURLY) {
+                    else if(next.kind == LEFT_BRACKET || next.kind == LEFT_PAREN) {
+                        auto res = Tag();
+                        val = res.empty() ? nullptr : res[0];
+                    } else if(next.kind == LEFT_CURLY) {
                         consume(LEFT_CURLY);
                         std::string key;
                         if(next.kind == INTEGER) key = consume(INTEGER).str();
@@ -342,23 +365,23 @@ public:
                     }
                     args[arg_name] = val;
                 } else {
-                    // Boolean argument/property
+
                     args[arg_name] = std::make_shared<NodeTag>("true");
                 }
                 continue;
             }
 
-            // 2. Positional Arguments & Children
             Node val;
             if(next.kind == STRING) val = std::make_shared<NodeTag>(consume(STRING).unescape());
             else if(next.kind == INTEGER) val = std::make_shared<NodeTag>(consume(INTEGER).str());
-            else if(next.kind == LEFT_BRACKET || next.kind == LEFT_PAREN) val = Tag();
-            else {
+            else if(next.kind == LEFT_BRACKET || next.kind == LEFT_PAREN) {
+                auto res = Tag();
+                val = res.empty() ? nullptr : res[0];
+            } else {
                 advance();
                 continue;
             }
 
-            // Assign to next positional arg slot OR add to children
             if(positional_index < comp.args.size()) {
                 args[comp.args[positional_index++].name] = val;
             } else {
@@ -371,7 +394,6 @@ public:
 
         consume(sterileContext ? RIGHT_PAREN : RIGHT_BRACKET);
 
-        // Fill missing args with defaults
         for(const auto& arg_def : comp.args) {
             if(args.find(arg_def.name) == args.end()) {
                 if(arg_def.default_val.has_value()) {
@@ -384,15 +406,10 @@ public:
 
         auto result_nodes = CopyAndSubstitute(comp.template_node, args, collected_children);
 
-        if(result_nodes.empty()) {
-            return std::make_shared<NodeTag>("");
-        }
-        if(result_nodes.size() > 1) {
-            throw std::runtime_error("Component '" + name + "' expanded to multiple root elements, which is not supported.");
-        }
+        if(result_nodes.empty()) return {};
 
-        Node root_node = result_nodes[0];
-        if(auto tag_node = root_node->as<NodeTag>()) {
+        // Si hay clases extra o IDs que no fueron mapeados, los inyectamos en el primer nodo tangible
+        if(auto tag_node = result_nodes[0]->as<NodeTag>()) {
             if(!collected_classes.empty()) {
                 if(tag_node->str_props.find("class") == tag_node->str_props.end()) {
                     tag_node->str_props["class"] = collected_classes;
@@ -401,13 +418,10 @@ public:
                 }
             }
         }
-
-        return root_node;
+        return result_nodes;
     }
 
-    // ====== Tag =========
-
-    Node Tag() {
+    std::vector<Node> Tag() {
         if(next.kind == LEFT_CURLY) {
             consume(LEFT_CURLY);
             std::string key;
@@ -415,7 +429,7 @@ public:
             else if(next.kind == INTEGER) key = consume(INTEGER).str();
             else key = consume(IDENTIFIER).str();
             consume(RIGHT_CURLY);
-            return std::make_shared<NodePlaceholder>(key);
+            return { std::make_shared<NodePlaceholder>(key) };
         }
 
         if(next.kind == LEFT_PAREN) {
@@ -424,7 +438,7 @@ public:
         return ParentTag();
     }
 
-    Node SterileTag() {
+    std::vector<Node> SterileTag() {
         consume(LEFT_PAREN);
         auto name = consume(IDENTIFIER).str();
         if(components.count(name)) return InstantiateComponent(name, true);
@@ -437,10 +451,10 @@ public:
             throw std::runtime_error("Unexpected token in sterile tag: " + next.str());
         }
         consume(RIGHT_PAREN);
-        return sterile_tag;
+        return { sterile_tag };
     }
 
-    Node ParentTag() {
+    std::vector<Node> ParentTag() {
         consume(LEFT_BRACKET);
         auto name = consume(IDENTIFIER).str();
         if(components.count(name)) return InstantiateComponent(name, false);
@@ -455,10 +469,8 @@ public:
             throw std::runtime_error("Unexpected token in parent tag: " + next.str());
         }
         consume(RIGHT_BRACKET);
-        return parent_tag;
+        return { parent_tag };
     }
-
-    // ====== Consume =========
 
     Token advance() {
         return consume(next.kind);

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+        <script src="https://cdn.tailwindcss.com"></script>
+        <script src="./script.js"></script>
+    </head>
+    <body class="w-screen h-screen bg-black text-white p-10 ">
+        <main class="flex justify-center items-center h-full ">
+            <div class="p-6 rounded-2xl border shadow-xl flex flex-col gap-4 bg-emerald-90 text-emerald-200 ">
+                <h3 class="text-xl font-semibold text-white ">
+                    Modern UI
+                </h3>
+                <div class="text-zinc-400 ">
+                    <p>
+                        This is a sleek card component built with Smal and Tailwind.
+                    </p>
+                    <div class="flex gap-3 mt-2 ">
+                        <button class="px-5 py-2.5 rounded-xl font-medium transition-all duration-200 active:scale-95 bg-white hover:bg-zinc-200 shadow-sm border border-zinc-200 text-zinc-900 " onClick="toggleModal('modal1')">
+                            Open Modal 1
+                        </button>
+                        <button class="px-5 py-2.5 rounded-xl font-medium transition-all duration-200 active:scale-95 bg-white hover:bg-zinc-200 shadow-sm border border-zinc-200 text-emerald-800 " onClick="toggleModal('modal2')">
+                            Open Modal 2
+                        </button>
+                        <button class="px-5 py-2.5 rounded-xl font-medium transition-all duration-200 active:scale-95 bg-white hover:bg-zinc-200 shadow-sm border border-zinc-200 text-emerald-800 " onClick="toggleModal('modal3')">
+                            Open Modal 3
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </main>
+        <div class="hidden absolute p-6 rounded-2xl border shadow-xl flex flex-col gap-4 left-[50%] " id="modal1">
+            <h3 class="text-xl font-semibold text-white ">
+                This is a modal.
+            </h3>
+            <div class="text-zinc-400 ">
+                <button class="px-5 py-2.5 rounded-xl font-medium transition-all duration-200 active:scale-95 bg-white hover:bg-zinc-200 shadow-sm border border-zinc-200 text-zinc-900 " onClick="toggleModal('modal1')">
+                    Close
+                </button>
+            </div>
+        </div>
+        <div class="hidden absolute p-6 rounded-2xl border shadow-xl flex flex-col gap-4 " id="modal2">
+            <h3 class="text-xl font-semibold text-white ">
+                This is a modal.
+            </h3>
+            <div class="text-zinc-400 ">
+                <button class="px-5 py-2.5 rounded-xl font-medium transition-all duration-200 active:scale-95 bg-white hover:bg-zinc-200 shadow-sm border border-zinc-200 text-zinc-900 " onClick="toggleModal('modal2')">
+                    Close
+                </button>
+            </div>
+        </div>
+        <div class="hidden absolute p-6 rounded-2xl border shadow-xl flex flex-col gap-4 " id="modal3">
+            <h3 class="text-xl font-semibold text-white ">
+                This is a modal.
+            </h3>
+            <div class="text-zinc-400 ">
+                <button class="px-5 py-2.5 rounded-xl font-medium transition-all duration-200 active:scale-95 bg-white hover:bg-zinc-200 shadow-sm border border-zinc-200 text-zinc-900 " onClick="toggleModal('modal3')">
+                    Close
+                </button>
+            </div>
+        </div>
+    </body>
+</html>

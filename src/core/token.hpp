@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_set>
 
 enum TokenKind {
     END_OF_FILE,
@@ -17,13 +18,17 @@ enum TokenKind {
     LEFT_CURLY,
     RIGHT_CURLY,
     IDENTIFIER,
+    KEYWORD,
     STRING,
     PIPE,
     DOLLAR,
     EQUALS,
     ARROW,
     COMMA,
+    USE,
 };
+
+static const std::unordered_set<std::string> keywords_set = { "def", "use" };
 
 struct Token {
     TokenKind kind{ END_OF_FILE };
@@ -70,12 +75,14 @@ inline const char* TokenKindToString(const TokenKind& kind) {
         case LEFT_CURLY: return "LEFT_CURLY";
         case RIGHT_CURLY: return "RIGHT_CURLY";
         case IDENTIFIER: return "IDENTIFIER";
+        case KEYWORD: return "KEYWORD";
         case STRING: return "STRING";
         case PIPE: return "PIPE";
         case DOLLAR: return "DOLLAR";
         case EQUALS: return "EQUALS";
         case ARROW: return "ARROW";
         case COMMA: return "COMMA";
+        case USE: return "USE";
         default: break;
     }
     return "<UNREGISTERED KIND>";

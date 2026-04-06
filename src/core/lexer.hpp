@@ -69,10 +69,19 @@ struct Lexer {
 
         if(isAlpha()) {
             const char* start_ptr = &source[pos];
+            while(hasNext() && (std::isalpha(current()))) {
+                advance();
+            }
+
+            const std::string_view initial_view(start_ptr, static_cast<size_t>(&source[pos] - start_ptr));
+            if(keywords_set.count(std::string(initial_view))) {
+                return Token{ KEYWORD, initial_view, start_col };
+            }
+
             while(hasNext() && (std::isalnum(current()) || current() == '_' || current() == '-')) {
                 advance();
             }
-            return Token{ IDENTIFIER, {start_ptr, static_cast<size_t>(&source[pos] - start_ptr)}, start_col };
+            return Token{ IDENTIFIER, std::string_view(start_ptr, static_cast<size_t>(&source[pos] - start_ptr)), start_col };
         }
 
         if(current() == '"') {
