@@ -17,7 +17,7 @@ std::string processFile(const fs::path& input_path, const fs::path& output_path)
 
         content = readFileContent(input_file);
 
-        Parser parser(content);
+        Parser parser(content, input_path.parent_path().string());
         Ptr<NodeTag> tree = nullptr;
         if(parser.hasNext()) try {
             tree = std::make_shared<NodeTag>(parser.Program());

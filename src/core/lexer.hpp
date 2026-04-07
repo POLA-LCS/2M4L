@@ -69,23 +69,20 @@ struct Lexer {
 
         if(isAlpha()) {
             const char* start_ptr = &source[pos];
-            while(hasNext() && (std::isalpha(current()))) {
-                advance();
-            }
-
-            const std::string_view initial_view(start_ptr, static_cast<size_t>(&source[pos] - start_ptr));
-            if(keywords_set.count(std::string(initial_view))) {
-                return Token{ KEYWORD, initial_view, start_col };
-            }
-
             while(hasNext() && (std::isalnum(current()) || current() == '_' || current() == '-')) {
                 advance();
             }
-            return Token{ IDENTIFIER, std::string_view(start_ptr, static_cast<size_t>(&source[pos] - start_ptr)), start_col };
+
+            const std::string_view view(start_ptr, static_cast<size_t>(&source[pos] - start_ptr));
+            auto it = keywords_map.find(std::string(view));
+            if(it != keywords_map.end()) {
+                return Token{ it->second, view, start_col };
+            }
+            return Token{ IDENTIFIER, view, start_col };
         }
 
         if(current() == '"') {
-            advance(); // consume opening quote
+            advance();
             const char* string_ptr = &source[pos];
             while(hasNext() && current() != '"') {
                 if(current() == '\\' && pos + 1 < source.length()) {
@@ -97,7 +94,7 @@ struct Lexer {
                 throw std::runtime_error("Unterminated string literal");
             }
             std::string_view val(string_ptr, &source[pos] - string_ptr);
-            advance(); // consume closing quote
+            advance();
             return Token{ STRING, val, start_col };
         }
 

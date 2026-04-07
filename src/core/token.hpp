@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 
 enum TokenKind {
@@ -18,17 +19,19 @@ enum TokenKind {
     LEFT_CURLY,
     RIGHT_CURLY,
     IDENTIFIER,
-    KEYWORD,
     STRING,
     PIPE,
     DOLLAR,
     EQUALS,
     ARROW,
     COMMA,
+    DEF,
     USE,
 };
 
-static const std::unordered_set<std::string> keywords_set = { "def", "use" };
+static const std::unordered_map<std::string, TokenKind> keywords_map = {
+    {"def", DEF}, {"use", USE}
+};
 
 struct Token {
     TokenKind kind{ END_OF_FILE };
@@ -75,13 +78,13 @@ inline const char* TokenKindToString(const TokenKind& kind) {
         case LEFT_CURLY: return "LEFT_CURLY";
         case RIGHT_CURLY: return "RIGHT_CURLY";
         case IDENTIFIER: return "IDENTIFIER";
-        case KEYWORD: return "KEYWORD";
         case STRING: return "STRING";
         case PIPE: return "PIPE";
         case DOLLAR: return "DOLLAR";
         case EQUALS: return "EQUALS";
         case ARROW: return "ARROW";
         case COMMA: return "COMMA";
+        case DEF: return "DEF";
         case USE: return "USE";
         default: break;
     }

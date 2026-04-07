@@ -9,6 +9,7 @@ This is a for-fun project inspired by the question: "If HTML is THAT good, why i
 - **Component-Based Architecture**: Define reusable, parameterizable components for a DRY (Don't Repeat Yourself) workflow.
 - **Concise Syntax**: Use `[]` for standard tags and `()` for self-closing tags.
 - **Attribute Shorthands**: Quickly set IDs with `#` and classes with `.`.
+- **Dynamic Interpolation**: Mix strings and variables effortlessly with concatenation support (e.g., `id: "btn-" {id}`).
 - **Intelligent Document Structure**: Tags like `<title>` or `<script>` are automatically placed in the `<head>` without needing an explicit `<head>` tag.
 - **Modern C++**: Built with C++17 for performance and reliability.
 

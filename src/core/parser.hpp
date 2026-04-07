@@ -6,6 +6,7 @@
 class Parser {
     Lexer lexer;
     Token next;
+    std::string base_dir;
 
     struct Component {
         std::string name;
@@ -20,9 +21,61 @@ class Parser {
     };
     std::unordered_map<std::string, Component> components;
 
+    std::string parseInterpolatedString() {
+        std::string combined;
+        while(hasNext()) {
+            bool isCurly = (next.kind == LEFT_CURLY);
+            if(next.kind == STRING) {
+                combined += consume(STRING).unescape();
+            } else if(next.kind == INTEGER) {
+                combined += consume(INTEGER).str();
+            } else if(next.kind == LEFT_CURLY) {
+                consume(LEFT_CURLY);
+                std::string key;
+                if(next.kind == INTEGER) key = consume(INTEGER).str();
+                else if(next.kind == DOLLAR) key = consume(DOLLAR).str();
+                else key = consume(IDENTIFIER).str();
+                consume(RIGHT_CURLY);
+                combined += "{" + key + "}";
+            } else {
+                break;
+            }
+
+            // Solo seguimos concatenando si el actual fue un bloque {} 
+            // o si el siguiente es un bloque {}, permitiendo "a" "b" como tokens separados.
+            if(!(isCurly || (hasNext() && next.kind == LEFT_CURLY))) {
+                break;
+            }
+        }
+        return combined;
+    }
+
+    std::string interpolate(std::string val, const std::unordered_map<std::string, Node>& args) {
+        size_t start_pos = 0;
+        while((start_pos = val.find('{', start_pos)) != std::string::npos) {
+            size_t end_pos = val.find('}', start_pos);
+            if(end_pos == std::string::npos) break;
+            std::string key = val.substr(start_pos + 1, end_pos - start_pos - 1);
+            if(args.count(key)) {
+                if(auto nodeVal = args.at(key)) {
+                    if(auto txt = nodeVal->as<NodeTag>()) {
+                        if(txt->isContent || txt->name == "true") {
+                            std::string replacement = txt->isContent ? txt->name : "true";
+                            val.replace(start_pos, end_pos - start_pos + 1, replacement);
+                            start_pos += replacement.length();
+                            continue;
+                        }
+                    }
+                }
+            }
+            start_pos = end_pos + 1;
+        }
+        return val;
+    }
+
 public:
-    Parser(const std::string& source) noexcept
-        : lexer(source) {
+    Parser(const std::string& source, const std::string& base_dir = ".") noexcept
+        : lexer(source), base_dir(base_dir) {
         next = lexer.getNext();
     }
 
@@ -51,9 +104,9 @@ public:
 
 
         while(hasNext()) {
-            if(next.kind == KEYWORD) {
-                if(next.str() == "def") DefineComponent();
-                else if(next.str() == "use") ParseImport();
+            if(next.kind == DEF || next.kind == USE) {
+                if(next.kind == DEF) DefineComponent();
+                else ParseImport();
                 continue;
             }
             auto nodes = Tag();
@@ -72,17 +125,7 @@ public:
         auto name = consume(IDENTIFIER).str();
         if(next.kind == COLON) {
             consume(COLON);
-            if(next.kind == LEFT_CURLY) {
-                consume(LEFT_CURLY);
-                std::string key;
-                if(next.kind == INTEGER) key = consume(INTEGER).str();
-                else if(next.kind == DOLLAR) key = consume(DOLLAR).str();
-                else key = consume(IDENTIFIER).str();
-                consume(RIGHT_CURLY);
-                return std::make_shared<NodeProperty>(name, "{" + key + "}");
-            } else {
-                return std::make_shared<NodeProperty>(name, consume(STRING).unescape());
-            }
+            return std::make_shared<NodeProperty>(name, parseInterpolatedString());
         }
         return std::make_shared<NodeProperty>(name);
     }
@@ -104,8 +147,6 @@ public:
         return false;
     }
 
-
-
     void AddId(Ptr<NodeTag> tag) {
         assertPropertyOverride(tag, "id");
         tag->props.insert("id");
@@ -120,8 +161,6 @@ public:
         }
         return false;
     }
-
-
 
     void AddClass(Ptr<NodeTag> tag) {
         auto classname = consume(STRING).unescape();
@@ -140,8 +179,6 @@ public:
         }
         return false;
     }
-
-
 
     void AddChild(Ptr<NodeTag> tag) {
         auto nodes = Tag();
@@ -169,8 +206,10 @@ public:
     }
 
     void ParseImport() {
-        consume(KEYWORD); // use
-        std::string path = consume(STRING).unescape();
+        consume(USE);
+        std::string path_str = consume(STRING).unescape();
+        std::filesystem::path full_path = std::filesystem::path(base_dir) / path_str;
+
         consume(ARROW);
         consume(LEFT_BRACKET);
         std::vector<std::string> to_import;
@@ -180,15 +219,13 @@ public:
         }
         consume(RIGHT_BRACKET);
 
-        // Leer y parsear el archivo externo
-        std::ifstream file(path);
-        if(!file.is_open()) throw std::runtime_error("Could not import file: " + path);
+        std::ifstream file(full_path);
+        if(!file.is_open()) throw std::runtime_error("Could not import file: " + full_path.string());
         std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 
-        Parser externalParser(content);
-        // Ejecutar un ciclo limitado para recoger definiciones
+        Parser externalParser(content, full_path.parent_path().string());
         while(externalParser.hasNext()) {
-            if(externalParser.next.kind == KEYWORD && externalParser.next.str() == "def") {
+            if(externalParser.next.kind == DEF) {
                 externalParser.DefineComponent();
             } else {
                 externalParser.advance();
@@ -198,7 +235,7 @@ public:
         for(const auto& name : to_import) {
             if(externalParser.components.count(name)) {
                 this->components[name] = externalParser.components[name];
-            } else throw std::runtime_error("Component '" + name + "' not found in " + path);
+            } else throw std::runtime_error("Component '" + name + "' not found in " + path_str);
         }
     }
 
@@ -221,7 +258,7 @@ public:
     }
 
     void DefineComponent() {
-        consume(KEYWORD);
+        consume(DEF);
 
         Component comp;
         comp.name = consume(IDENTIFIER).str();
@@ -256,14 +293,12 @@ public:
         consume(ARROW);
         auto nodes = Tag();
         if(nodes.empty()) throw std::runtime_error("Component definition cannot be empty");
-        comp.template_node = nodes[0]; // Simplificación: el primer nodo manda para el placeholder de hijos
+        comp.template_node = nodes[0];
 
         if(comp.isParent && !findChildrenPlaceholder(comp.template_node)) {
             throw std::runtime_error("Parent component '" + comp.name + "' (defined with $) must include a children placeholder '{$}' in its body.");
         }
 
-        // Soporte para múltiples raíces en macros guardando el vector de la expansión original si fuera necesario
-        // Para simplificar esta arquitectura, permitimos que template_node sea la raíz y CopyAndSubstitute maneje el resto
         components[comp.name] = comp;
     }
 
@@ -275,17 +310,7 @@ public:
         }
 
         if(auto prop = node->as<NodeProperty>()) {
-            if(prop->value.size() > 2 && prop->value.front() == '{' && prop->value.back() == '}') {
-                std::string key = prop->value.substr(1, prop->value.size() - 2);
-                if(args.count(key)) {
-                    auto valNode = args.at(key);
-                    if(auto txt = valNode->as<NodeTag>(); txt && txt->isContent) {
-                        return { std::make_shared<NodeProperty>(prop->name, txt->name) };
-                    }
-
-                }
-            }
-            return { std::make_shared<NodeProperty>(prop->name, prop->value) };
+            return { std::make_shared<NodeProperty>(prop->name, interpolate(prop->value, args)) };
         }
 
         if(auto tag = node->as<NodeTag>()) {
@@ -293,13 +318,7 @@ public:
             new_tag->children.clear();
 
             for(auto& [k, v] : new_tag->str_props) {
-                if(v.size() > 2 && v.front() == '{' && v.back() == '}') {
-                    std::string key = v.substr(1, v.size() - 2);
-                    if(args.count(key)) {
-                        if(auto txt = args.at(key)->as<NodeTag>(); txt && txt->isContent)
-                            v = txt->name;
-                    }
-                }
+                v = interpolate(v, args);
             }
 
             for(auto& child : tag->children) {
@@ -346,22 +365,13 @@ public:
                 if(next.kind == COLON) {
                     consume(COLON);
                     Node val;
-
-                    if(next.kind == STRING) val = std::make_shared<NodeTag>(consume(STRING).unescape());
-                    else if(next.kind == INTEGER) val = std::make_shared<NodeTag>(consume(INTEGER).str());
-                    else if(next.kind == LEFT_BRACKET || next.kind == LEFT_PAREN) {
+                    if(next.kind == STRING || next.kind == INTEGER || next.kind == LEFT_CURLY) {
+                        val = std::make_shared<NodeTag>(parseInterpolatedString());
+                    } else if(next.kind == LEFT_BRACKET || next.kind == LEFT_PAREN) {
                         auto res = Tag();
                         val = res.empty() ? nullptr : res[0];
-                    } else if(next.kind == LEFT_CURLY) {
-                        consume(LEFT_CURLY);
-                        std::string key;
-                        if(next.kind == INTEGER) key = consume(INTEGER).str();
-                        else if(next.kind == DOLLAR) key = consume(DOLLAR).str();
-                        else key = consume(IDENTIFIER).str();
-                        consume(RIGHT_CURLY);
-                        val = std::make_shared<NodeTag>("{" + key + "}");
                     } else {
-                        throw std::runtime_error("Expected value (String, Integer, or Tag) for argument '" + arg_name + "'");
+                        throw std::runtime_error("Expected value (String, Integer, Placeholder or Tag) for argument '" + arg_name + "'");
                     }
                     args[arg_name] = val;
                 } else {
@@ -371,24 +381,24 @@ public:
                 continue;
             }
 
-            Node val;
-            if(next.kind == STRING) val = std::make_shared<NodeTag>(consume(STRING).unescape());
-            else if(next.kind == INTEGER) val = std::make_shared<NodeTag>(consume(INTEGER).str());
-            else if(next.kind == LEFT_BRACKET || next.kind == LEFT_PAREN) {
-                auto res = Tag();
-                val = res.empty() ? nullptr : res[0];
+            std::vector<Node> vals;
+            if(next.kind == STRING || next.kind == INTEGER || next.kind == LEFT_CURLY) {
+                vals.push_back(std::make_shared<NodeTag>(parseInterpolatedString()));
+            } else if(next.kind == LEFT_BRACKET || next.kind == LEFT_PAREN) {
+                vals = Tag();
             } else {
-                advance();
-                continue;
+                throw std::runtime_error("Unexpected token in component arguments: " + next.str());
             }
 
-            if(positional_index < comp.args.size()) {
-                args[comp.args[positional_index++].name] = val;
-            } else {
-                if(!comp.isParent) {
-                    throw std::runtime_error("Sterile component " + name + " cannot have children/content.");
+            for(auto& val : vals) {
+                if(positional_index < comp.args.size()) {
+                    args[comp.args[positional_index++].name] = val;
+                } else {
+                    if(!comp.isParent) {
+                        throw std::runtime_error("Sterile component " + name + " cannot have children/content.");
+                    }
+                    collected_children.push_back(val);
                 }
-                collected_children.push_back(val);
             }
         }
 
@@ -408,12 +418,14 @@ public:
 
         if(result_nodes.empty()) return {};
 
-        // Si hay clases extra o IDs que no fueron mapeados, los inyectamos en el primer nodo tangible
         if(auto tag_node = result_nodes[0]->as<NodeTag>()) {
             if(!collected_classes.empty()) {
                 if(tag_node->str_props.find("class") == tag_node->str_props.end()) {
                     tag_node->str_props["class"] = collected_classes;
                 } else {
+                    if(!tag_node->str_props["class"].empty() && tag_node->str_props["class"].back() != ' ') {
+                        tag_node->str_props["class"] += ' ';
+                    }
                     tag_node->str_props["class"].append(collected_classes);
                 }
             }

@@ -1,44 +1,16 @@
-def tailwindcss() => [script src:"https://cdn.tailwindcss.com"]
+use "std.smal" => [tailwindcss]
 
-def Button(texto, onClick:"") => [button {texto} onClick:{onClick}
-    ."px-5 py-2.5 rounded-xl font-medium transition-all duration-200 active:scale-95 bg-white hover:bg-zinc-200 shadow-sm border border-zinc-200"
-]
-
-def Card$(titulo) => [div
-    ."p-6 rounded-2xl border shadow-xl flex flex-col gap-4"
-    [h3 {titulo} ."text-xl font-semibold text-white"]
-    [div {$} ."text-zinc-400"]
-]
-
-def Modal$(id, titulo) => [div id:{id}
-    ."hidden absolute p-6 rounded-2xl border shadow-xl flex flex-col gap-4"
-    [h3 {titulo} ."text-xl font-semibold text-white"]
-    [div {$} ."text-zinc-400"]
+def Card$(title, desc) => [div ."flex gap-4 flex-col p-4 rounded-lg bg-neutral-900 text-white"
+    [h1 {title} ."text-4xl text-emerald-500"]
+    [hr]
+    [p {desc}]
+    {$}
 ]
 
 (tailwindcss)
-[script src:"./script.js"]
-[body ."w-screen h-screen bg-black text-white p-10"
-    [main ."flex justify-center items-center h-full"
-        [Card ."bg-emerald-90 text-emerald-200" "Modern UI" 
-            [p "This is a sleek card component built with Smal and Tailwind."]
-            [div ."flex gap-3 mt-2"
-                (Button "Open Modal 1" onClick:"toggleModal('modal1')" ."text-zinc-900")
-                (Button "Open Modal 2" onClick:"toggleModal('modal2')" ."text-emerald-800")
-                (Button "Open Modal 3" onClick:"toggleModal('modal3')" ."text-emerald-800")
-            ]
-        ]
-    ]
-
-    [Modal "modal1" "This is a modal." ."left-[50%]"
-        (Button "Close" onClick:"toggleModal('modal1')" ."text-zinc-900")
-    ]
-
-    [Modal "modal2" "This is a modal."
-        (Button "Close" onClick:"toggleModal('modal2')" ."text-zinc-900")
-    ]
-    
-    [Modal "modal3" "This is a modal."
-        (Button "Close" onClick:"toggleModal('modal3')" ."text-zinc-900")
-    ]
+(meta description:"la descriocion")
+[body ."flex justify-center items-center h-screen w-screen gap-4"
+    [Card "Titulo" "Descripcion" [strong "holaaa"]]
+    [Card "asdasdasd" "lorem ipsum dolor sit amet consecensur" "Esto es un hijo"]
+    [Card "buuenas" "Descripcion Descripcion Descripcion" "Esto es un hijo"]
 ]
